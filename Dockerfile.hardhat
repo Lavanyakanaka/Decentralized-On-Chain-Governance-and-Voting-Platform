@@ -1,0 +1,27 @@
+FROM node:20-alpine
+
+# Install curl for healthcheck
+RUN apk add --no-cache curl
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install all dependencies including devDependencies (needed for hardhat)
+RUN npm config set fetch-retries 5 \
+ && npm config set fetch-retry-factor 2 \
+ && npm config set fetch-retry-mintimeout 20000 \
+ && npm config set fetch-retry-maxtimeout 120000 \
+ && npm install --no-audit --no-fund
+
+# Copy all source files
+COPY . .
+
+# Compile contracts
+RUN npx hardhat compile
+
+EXPOSE 8545
+
+# Start the Hardhat node and run deployment
+CMD ["sh", "-c", "npx hardhat node --hostname 0.0.0.0"]

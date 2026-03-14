@@ -1,0 +1,38 @@
+# Dependencies
+node_modules
+frontend/node_modules
+
+# Build outputs
+artifacts
+cache
+coverage
+frontend/.next
+frontend/out
+
+# Git & editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Local environment files
+.env
+frontend/.env.local
+frontend/.env*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Deployment/runtime data
+deployments
+
+# Docker files not needed in context copies
+**/.turbo
+**/.vercel

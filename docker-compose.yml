@@ -1,0 +1,114 @@
+services:
+  # -------------------------------------------------------
+  # Hardhat Node - Local Ethereum blockchain
+  # -------------------------------------------------------
+  hardhat-node:
+    build:
+      context: .
+      dockerfile: Dockerfile.hardhat
+    container_name: governance-hardhat
+    ports:
+      - "8545:8545"
+    environment:
+      - NODE_ENV=development
+    volumes:
+      - hardhat-artifacts:/app/artifacts
+      - hardhat-cache:/app/cache
+      - deployment-data:/app/deployments
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-f",
+          "-X",
+          "POST",
+          "--data",
+          '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}',
+          "-H",
+          "Content-Type: application/json",
+          "http://localhost:8545",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - governance-net
+
+  # -------------------------------------------------------
+  # Deploy service - runs deployment script once node is ready
+  # -------------------------------------------------------
+  deployer:
+    build:
+      context: .
+      dockerfile: Dockerfile.hardhat
+    container_name: governance-deployer
+    command: >
+      sh -c "
+        echo 'Waiting for Hardhat node...' &&
+        until curl -sf -X POST --data '{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' -H 'Content-Type: application/json' http://hardhat-node:8545; do
+          echo 'Waiting...'; sleep 2;
+        done &&
+        echo 'Running deployment...' &&
+        npx hardhat run scripts/deploy.js --network docker &&
+        echo 'Deployment complete!'
+      "
+    environment:
+      - NODE_ENV=development
+      - HARDHAT_NETWORK=docker
+    volumes:
+      - deployment-data:/app/deployments
+    depends_on:
+      hardhat-node:
+        condition: service_healthy
+    networks:
+      - governance-net
+
+  # -------------------------------------------------------
+  # Next.js Frontend
+  # -------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: governance-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_RPC_URL=http://hardhat-node:8545
+      - NEXT_PUBLIC_CHAIN_ID=31337
+      - NEXT_PUBLIC_NETWORK_NAME=localhost
+      # These will be set from outside or by a post-deploy step
+      - NEXT_PUBLIC_GOVERNANCE_TOKEN_ADDRESS=${GOVERNANCE_TOKEN_ADDRESS:-0x5FbDB2315678afecb367f032d93F642f64180aa3}
+      - NEXT_PUBLIC_GOVERNOR_ADDRESS=${GOVERNOR_ADDRESS:-0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9}
+      - NEXT_PUBLIC_TIMELOCK_ADDRESS=${TIMELOCK_ADDRESS:-0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0}
+    depends_on:
+      hardhat-node:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - governance-net
+
+# -------------------------------------------------------
+# Networks
+# -------------------------------------------------------
+networks:
+  governance-net:
+    driver: bridge
+
+# -------------------------------------------------------
+# Volumes
+# -------------------------------------------------------
+volumes:
+  hardhat-artifacts:
+  hardhat-cache:
+  deployment-data:
